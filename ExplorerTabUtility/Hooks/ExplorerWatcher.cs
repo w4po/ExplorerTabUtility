@@ -106,7 +106,7 @@ public class ExplorerWatcher : IHook
         await OpenTabNavigateWithSelection(windowToOpen, windowHandle, duplicate, true);
     }
     
-    public nint SearchForTab(string targetPath)
+    public nint SearchForTab(string targetPath, nint destinationWindow = 0)
     {
         nint targetPidl = 0;
         try
@@ -116,8 +116,11 @@ public class ExplorerWatcher : IHook
 
             foreach (var (window, windowInfo, tabHandle) in _windowEntryDict)
             {
-                // Make sure it is not the newly created window
-                if (!Helper.IsTimeUp(windowInfo.CreatedAt, 2_000) || !tabHandle.HasValue || tabHandle.Value == 0)
+                // A recent tab in the destination cannot be the incoming single-tab window.
+                if (!tabHandle.HasValue || tabHandle.Value == 0)
+                    continue;
+                if (!Helper.IsTimeUp(windowInfo.CreatedAt, 2_000) &&
+                    (destinationWindow == 0 || WinApi.GetParent(tabHandle.Value) != destinationWindow))
                     continue;
 
                 var comparePath = windowInfo.Location ?? GetLocation(window);
@@ -594,7 +597,9 @@ public class ExplorerWatcher : IHook
         {
             if ((_reuseTabs || forceTabReuse) && !isDuplicate && _windowEntryDict.Count > 0)
             {
-                var existingTab = SearchForTab(windowToOpen.Location);
+                var destination = windowHandle != windowToOpen.Handle && Helper.IsFileExplorerWindow(windowHandle)
+                    ? windowHandle : 0;
+                var existingTab = SearchForTab(windowToOpen.Location, destination);
                 if (existingTab != 0)
                 {
                     windowHandle = WinApi.GetParent(existingTab);
